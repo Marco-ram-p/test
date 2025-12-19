@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Escáner QR Avanzado</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+    :root {
+        --max-width: 420px;
+    }
+    
+    body {
+        font-family: Arial, sans-serif;
+        background: #0f172a;
+        color: white;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 16px;
+        min-height: 100vh;
+        box-sizing: border-box;
+    }
+    
+    h1 {
+        margin-bottom: 12px;
+        font-size: clamp(20px, 4vw, 26px);
+    }
+    
+    /* ===== CONTENEDOR CÁMARA ===== */
+    #camera-box {
+        width: 100%;
+        max-width: var(--max-width);
+        aspect-ratio: 1 / 1;
+        position: relative;
+        border-radius: 18px;
+        overflow: hidden;
+        background: #020617;
+        border: 2px solid #334155;
+    }
+    
+    #reader,
+    #reader video {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover;
+    }
+    
+    /* ===== GUIA ===== */
+    .scan-guide {
+        position: absolute;
+        inset: 6%;
+        pointer-events: none;
+    }
+    
+    .corner {
+        width: 12%;
+        max-width: 32px;
+        aspect-ratio: 1;
+        position: absolute;
+        border: 4px solid #38bdf8;
+        animation: pulse 1.5s infinite;
+    }
+    
+    .corner.tl { top: 0; left: 0; border-right: none; border-bottom: none; }
+    .corner.tr { top: 0; right: 0; border-left: none; border-bottom: none; }
+    .corner.bl { bottom: 0; left: 0; border-right: none; border-top: none; }
+    .corner.br { bottom: 0; right: 0; border-left: none; border-top: none; }
+    
+    @keyframes pulse {
+        0% { opacity: 0.4; }
+        50% { opacity: 1; }
+        100% { opacity: 0.4; }
+    }
+    
+    /* ===== OVERLAY ===== */
+    #overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(15,23,42,0.75);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: clamp(16px, 3vw, 18px);
+        color: #38bdf8;
+        pointer-events: none;
+        text-align: center;
+    }
+    
+    /* ===== BOTONES ===== */
+    .button-group {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 16px;
+        flex-wrap: wrap;
+    }
+    
+    button {
+        padding: 12px 22px;
+        font-size: clamp(14px, 3vw, 16px);
+        border-radius: 10px;
+        border: none;
+        cursor: pointer;
+        min-width: 140px;
+    }
+    
+    .scan { background: #38bdf8; color: black; }
+    .scan.stop { background: #ef4444; color: white; }
+    .camera { background: #64748b; color: white; }
+    
+    /* ===== MODAL ACEPTAR / RECHAZAR ===== */
+    #confirmModal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.65);
+        align-items: center;
+        justify-content: center;
+        z-index: 20;
+        padding: 16px;
+    }
+    
+    .modal-content {
+        background: #020617;
+        width: 100%;
+        max-width: 320px;
+        padding: 20px;
+        border-radius: 18px;
+        text-align: center;
+        box-sizing: border-box;
+    }
+    
+    #avatar {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        background: #1e293b;
+        margin: 0 auto 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 42px;
+    }
+    
+    .modal-content h3 {
+        font-size: clamp(16px, 3.5vw, 18px);
+    }
+    
+    .modal-content p {
+        font-size: clamp(14px, 3vw, 16px);
+        word-break: break-word;
+    }
+    
+    .modal-buttons {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 14px;
+        flex-wrap: wrap;
+    }
+    
+    .accept { background: #22c55e; color: black; }
+    .reject { background: #ef4444; color: white; }
+    
+    /* ===== MODAL CAMARAS ===== */
+    .modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.65);
+        align-items: center;
+        justify-content: center;
+        z-index: 30;
+        padding: 16px;
+    }
+    
+    .camera-item {
+        background: #1e293b;
+        padding: 12px;
+        margin: 8px 0;
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: clamp(14px, 3vw, 16px);
+    }
+    
+    .camera-item:hover {
+        background: #334155;
+    }
+    
+    /* ===== MEJORAS ESCRITORIO ===== */
+    @media (min-width: 768px) {
+        body {
+            padding: 24px;
+        }
+    
+        .button-group {
+            margin-top: 20px;
+        }
+    }
+    </style>
+</head>
+
+<body>
+
+<h1>Escáner QR</h1>
+
+<div id="camera-box">
+    <div id="reader"></div>
+
+    <div class="scan-guide">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+    </div>
+
+    <div id="overlay">📷 Presiona Escanear</div>
+</div>
+
+<!-- BOTONES CENTRADOS -->
+<div class="button-group">
+    <button id="scanBtn" class="scan" onclick="toggleScan()">Escanear</button>
+    <button class="camera" onclick="openCameraModal()">Cambiar cámara</button>
+</div>
+
+<!-- MODAL CONFIRMACION -->
+<div id="confirmModal">
+    <div class="modal-content">
+        <div id="avatar">👤</div>
+        <h3>¿Aceptar usuario?</h3>
+        <p id="qrText"></p>
+        <div class="modal-buttons">
+            <button class="accept" onclick="acceptQR()">Aceptar</button>
+            <button class="reject" onclick="rejectQR()">Rechazar</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CAMARAS -->
+<div id="cameraModal" class="modal">
+    <div class="modal-content">
+        <h3>Selecciona cámara</h3>
+        <div id="cameraList"></div>
+        <button onclick="closeCameraModal()">Cerrar</button>
+    </div>
+</div>
+
+<script>
+const html5QrCode = new Html5Qrcode("reader");
+let scanning = false;
+let scannedText = "";
+let selectedCameraId = localStorage.getItem("preferredCameraId");
+
+/* ===== CAMARA ===== */
+async function getInitialCamera() {
+    const cameras = await Html5Qrcode.getCameras();
+    if (selectedCameraId && cameras.some(c => c.id === selectedCameraId)) {
+        return selectedCameraId;
+    }
+    return cameras[0]?.id || null;
+}
+
+/* ===== ESCANEO ===== */
+async function startScan() {
+    const camId = await getInitialCamera();
+    document.getElementById("overlay").style.display = "none";
+
+    html5QrCode.start(
+        camId,
+        { fps: 10, qrbox: 220 },
+        onScanSuccess,
+        () => {}
+    );
+
+    scanning = true;
+    updateButton();
+}
+
+function stopScan() {
+    html5QrCode.stop().then(() => {
+        scanning = false;
+        document.getElementById("overlay").style.display = "flex";
+        updateButton();
+    });
+}
+
+function toggleScan() {
+    scanning ? stopScan() : startScan();
+}
+
+function onScanSuccess(text) {
+    scannedText = text;
+    stopScan();
+    document.getElementById("qrText").innerText = text;
+    document.getElementById("confirmModal").style.display = "flex";
+}
+
+/* ===== BOTON ===== */
+function updateButton() {
+    const btn = document.getElementById("scanBtn");
+    btn.textContent = scanning ? "Detener escaneo" : "Escanear";
+    btn.classList.toggle("stop", scanning);
+}
+
+/* ===== CONFIRMACION ===== */
+function acceptQR() {
+    alert("Código aceptado:\n" + scannedText);
+    closeConfirmModal();
+}
+
+function rejectQR() {
+    closeConfirmModal();
+}
+
+function closeConfirmModal() {
+    scannedText = "";
+    document.getElementById("confirmModal").style.display = "none";
+}
+
+/* ===== CAMARAS ===== */
+async function openCameraModal() {
+    const list = document.getElementById("cameraList");
+    list.innerHTML = "";
+    const cameras = await Html5Qrcode.getCameras();
+
+    cameras.forEach(cam => {
+        const div = document.createElement("div");
+        div.className = "camera-item";
+        div.textContent = cam.label || "Cámara";
+        div.onclick = () => selectCamera(cam.id);
+        list.appendChild(div);
+    });
+
+    document.getElementById("cameraModal").style.display = "flex";
+}
+
+function closeCameraModal() {
+    document.getElementById("cameraModal").style.display = "none";
+}
+
+async function selectCamera(id) {
+    localStorage.setItem("preferredCameraId", id);
+    selectedCameraId = id;
+
+    if (scanning) {
+        await stopScan();
+        await startScan();
+    }
+
+    closeCameraModal();
+}
+</script>
+
+</body>
+</html>
